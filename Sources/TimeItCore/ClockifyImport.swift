@@ -16,12 +16,13 @@ public struct ClockifyArchive: Codable, Sendable {
               Set(entries.map(\.id)).count == entries.count else { throw ClockifyImportError.invalidArchive }
         let ids = Set(categories.map(\.id))
         for category in categories {
-            guard category.id.hasPrefix("clockify:"), category.id.count <= 100,
-                  !category.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, category.name.utf16.count <= 100,
+            // Counted in UTF-16 and trimmed the way the server does.
+            guard category.id.hasPrefix("clockify:"), category.id.utf16.count <= 100,
+                  !category.name.trimmedForServer.isEmpty, category.name.utf16.count <= 100,
                   category.color.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil else { throw ClockifyImportError.invalidArchive }
         }
         for entry in entries {
-            guard entry.id.hasPrefix("clockify:"), entry.id.count <= 100, ids.contains(entry.categoryId),
+            guard entry.id.hasPrefix("clockify:"), entry.id.utf16.count <= 100, ids.contains(entry.categoryId),
                   !entry.deleted, entry.note.utf16.count <= 2000, entry.startedAt.isFinite, entry.startedAt >= 0,
                   let end = entry.endedAt, end.isFinite, end >= entry.startedAt, end <= 8640000000000000 else { throw ClockifyImportError.invalidArchive }
         }

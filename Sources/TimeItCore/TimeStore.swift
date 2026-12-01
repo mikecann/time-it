@@ -1,7 +1,7 @@
 import Foundation
 
 public enum StoreError: LocalizedError {
-    case alreadyRunning, noTimer, invalidCategory, invalidName, invalidRange, missingEntry, unsupportedVersion
+    case alreadyRunning, noTimer, invalidCategory, invalidName, invalidRange, invalidDate, missingEntry, unsupportedVersion
     public var errorDescription: String? {
         switch self {
         case .alreadyRunning: return "A timer is already running. Stop it first."
@@ -9,6 +9,7 @@ public enum StoreError: LocalizedError {
         case .invalidCategory: return "Choose an available category."
         case .invalidName: return "Give the category a unique name of up to 100 characters."
         case .invalidRange: return "The end must be after the start."
+        case .invalidDate: return "Choose a date after 1970."
         case .missingEntry: return "This entry is no longer available."
         case .unsupportedVersion: return "This data was saved by a newer Time It. Update the app before opening it."
         }
@@ -52,6 +53,7 @@ public enum StoreError: LocalizedError {
     public func start(categoryId: String = "convex", note: String = "", at date: Date = Date()) throws {
         guard activeEntry == nil else { throw StoreError.alreadyRunning }
         guard categories.contains(where: { $0.id == categoryId }) else { throw StoreError.invalidCategory }
+        guard Self.serverTakes(date) else { throw StoreError.invalidDate }
         try commit { state in
             let entry = TimeEntry(categoryId: categoryId, note: note.prefix(utf16: 2000), startedAt: date.milliseconds, deviceId: state.deviceId, updatedAt: date.milliseconds)
             state.entries.append(entry); state.pendingEntries.insert(entry.id)
@@ -64,6 +66,7 @@ public enum StoreError: LocalizedError {
     public func updateEntry(id: String, categoryId: String, note: String, start: Date, end: Date?) throws {
         guard categories.contains(where: { $0.id == categoryId }) || categoryId == state.entries.first(where: { $0.id == id })?.categoryId else { throw StoreError.invalidCategory }
         guard end == nil || end! >= start else { throw StoreError.invalidRange }
+        guard Self.serverTakes(start), end.map({ Self.serverTakes($0) }) ?? true else { throw StoreError.invalidDate }
         try commit { state in
             guard let index = state.entries.firstIndex(where: { $0.id == id && !$0.deleted }) else { throw StoreError.missingEntry }
             // An edit from a copy taken while it ran must not start a stopped timer again.
@@ -77,6 +80,7 @@ public enum StoreError: LocalizedError {
     public func addManual(categoryId: String, note: String, start: Date, end: Date) throws {
         guard end >= start else { throw StoreError.invalidRange }
         guard categories.contains(where: { $0.id == categoryId }) else { throw StoreError.invalidCategory }
+        guard Self.serverTakes(start), Self.serverTakes(end) else { throw StoreError.invalidDate }
         try commit { state in
             let entry = TimeEntry(categoryId: categoryId, note: note.prefix(utf16: 2000), startedAt: start.milliseconds, endedAt: end.milliseconds, deviceId: state.deviceId)
             state.entries.append(entry); state.pendingEntries.insert(entry.id)
@@ -86,13 +90,17 @@ public enum StoreError: LocalizedError {
         try commit { state in
             guard let i = state.entries.firstIndex(where: { $0.id == id }) else { throw StoreError.missingEntry }
             state.entries[i].deleted = true; state.entries[i].revision += 1
+            // The server checks a tombstone like any entry, so an entry it refuses (saved before these checks) can still be deleted.
+            state.entries[i].note = state.entries[i].note.prefix(utf16: 2000)
+            state.entries[i].startedAt = min(max(state.entries[i].startedAt, 0), Self.lastMillisecond)
+            if let end = state.entries[i].endedAt { state.entries[i].endedAt = min(max(end, state.entries[i].startedAt), Self.lastMillisecond) }
             state.entries[i].deviceId = state.deviceId; state.entries[i].updatedAt = Date().milliseconds
             state.pendingEntries.insert(id)
         }
     }
     public func saveCategory(id: String? = nil, name: String, color: String = "#E8AE58", archived: Bool = false) throws {
-        // Trimmed as the server's JavaScript trim() does, which also takes U+FEFF, and counted in UTF-16 like it.
-        let trimmed = name.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
+        // Trimmed and counted (in UTF-16) the way the server does.
+        let trimmed = name.trimmedForServer
         guard !trimmed.isEmpty, trimmed.utf16.count <= 100, !state.categories.contains(where: { $0.id != id && !$0.archived && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else { throw StoreError.invalidName }
         guard id != "convex" || (!archived && trimmed == "Convex") else { throw StoreError.invalidCategory }
         guard !archived || activeEntry?.categoryId != id else { throw StoreError.alreadyRunning }
@@ -174,6 +182,9 @@ public enum StoreError: LocalizedError {
             }
         }
     }
+    /// The server's last day, in milliseconds since 1970 (its first).
+    static let lastMillisecond: Double = 8_640_000_000_000_000
+    static func serverTakes(_ date: Date) -> Bool { (0...lastMillisecond).contains(date.milliseconds) }
     static func wins(_ revision: Int, _ device: String, over otherRevision: Int, _ otherDevice: String) -> Bool {
         revision > otherRevision || (revision == otherRevision && device >= otherDevice)
     }
@@ -189,12 +200,15 @@ public enum StoreError: LocalizedError {
         let formatter = ISO8601DateFormatter()
         return (["ID,Category,Note,Start,End,Seconds"] + entries.map { entry in
             [entry.id, category(entry.categoryId)?.name ?? entry.categoryId, entry.note,
-             formatter.string(from: Date(milliseconds: entry.startedAt)), entry.endedAt.map { formatter.string(from: Date(milliseconds: $0)) } ?? "", String(Int(entry.duration()))].map(quote).joined(separator: ",")
+             formatter.string(from: Date(milliseconds: entry.startedAt)), entry.endedAt.map { formatter.string(from: Date(milliseconds: $0)) } ?? "", String(wholeSeconds(entry.duration()))].map(quote).joined(separator: ",")
         }).joined(separator: "\r\n") + "\r\n"
     }
 }
 
 extension String {
+    /// Trimmed as the server's JavaScript trim() does, which also strips U+FEFF.
+    var trimmedForServer: String { trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))) }
+
     /// The longest run of whole characters that fits in `limit` UTF-16 code units.
     /// The server counts JavaScript string length, where one emoji can be 11 units.
     func prefix(utf16 limit: Int) -> String {

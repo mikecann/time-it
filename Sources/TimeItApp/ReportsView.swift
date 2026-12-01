@@ -102,7 +102,7 @@ struct ReportsView: View {
         case .month: from = calendar.dateInterval(of: .month, for: today)!.start
         case .quarter: from = calendar.date(byAdding: .month, value: -3, to: today)!
         case .year: from = calendar.dateInterval(of: .year, for: today)!.start
-        case .all: from = calendar.startOfDay(for: model.entries.map { Date(milliseconds: $0.startedAt) }.min() ?? today)
+        case .all: from = calendar.startOfDay(for: max(Date(timeIntervalSince1970: 0), model.entries.map { Date(milliseconds: $0.startedAt) }.min() ?? today))
         case .custom:
             from = calendar.startOfDay(for: start)
             through = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: max(start, end)))!
@@ -242,7 +242,7 @@ struct ReportsView: View {
     private func name(_ id: String) -> String { id.isEmpty ? "No time" : categories.first { $0.id == id }?.name ?? "Unknown" }
     private func color(_ id: String) -> Color { Color(hex: categories.first { $0.id == id }?.color ?? "#E8AE58") }
     private func hours(_ seconds: TimeInterval) -> String {
-        let minutes = Int(max(0, seconds) / 60)
+        let minutes = wholeSeconds(seconds) / 60
         return "\(minutes / 60)h \(minutes % 60)m"
     }
 }

@@ -73,6 +73,52 @@ final class TimeStoreTests: XCTestCase {
             XCTAssertTrue(store.state.categories.allSatisfy { $0.name.utf16.count <= 100 && !$0.name.isEmpty })
         }
     }
+    // The server takes times from 1970 to its last day (8.64e15 ms). A year
+    // typed as 0026 in the date picker made an entry it refused, which held up
+    // every sync after it.
+    func testTimesTheServerWouldRefuseAreRefused() async throws {
+        try await MainActor.run {
+            let store = try makeStore()
+            let year26 = Date(timeIntervalSince1970: -61_350_000_000)
+            let fine = Date(timeIntervalSince1970: 1_800_000_000)
+            XCTAssertThrowsError(try store.start(at: year26))
+            XCTAssertThrowsError(try store.addManual(categoryId: "convex", note: "", start: year26, end: fine))
+            XCTAssertThrowsError(try store.addManual(categoryId: "convex", note: "", start: fine, end: Date(timeIntervalSince1970: 9e12)))
+            try store.start(at: fine)
+            let active = try XCTUnwrap(store.activeEntry)
+            XCTAssertThrowsError(try store.updateEntry(id: active.id, categoryId: "convex", note: "", start: year26, end: nil))
+            XCTAssertEqual(store.activeEntry, active)
+            XCTAssertNoThrow(try store.addManual(categoryId: "convex", note: "", start: Date(timeIntervalSince1970: 0), end: Date(timeIntervalSince1970: 60)))
+            XCTAssertEqual(store.entries.count, 2)
+        }
+    }
+    // An entry the server refuses (saved before these checks, or from an older
+    // copy) couldn't even be deleted: its tombstone kept the same bad note and
+    // times, so it stayed stuck.
+    func testDeletingABrokenEntryLeavesATombstoneTheServerTakes() async throws {
+        try await MainActor.run {
+            let store = try makeStore()
+            let broken = TimeEntry(categoryId: "convex", note: String(repeating: "😀", count: 1500), startedAt: -6.7e24, endedAt: -6.7e24 + 60_000, deviceId: "old")
+            try store.apply(SyncResponse(entries: [broken]), sent: SyncRequest())
+            try store.deleteEntry(id: broken.id)
+            let tombstone = try XCTUnwrap(store.pendingBatch().entries.first)
+            XCTAssertTrue(tombstone.deleted)
+            XCTAssertLessThanOrEqual(tombstone.note.utf16.count, 2000)
+            XCTAssertTrue((0...8.64e15).contains(tombstone.startedAt))
+            let end = try XCTUnwrap(tombstone.endedAt)
+            XCTAssertTrue((tombstone.startedAt...8.64e15).contains(end))
+        }
+    }
+    // An entry saved before durations were capped (a pasted 19-digit ID)
+    // crashed Export.
+    func testExportSurvivesAnAbsurdOldEntry() async throws {
+        try await MainActor.run {
+            let store = try makeStore()
+            let old = TimeEntry(categoryId: "convex", startedAt: -6.7e24, endedAt: 1_800_000_000_000, deviceId: "old")
+            try store.apply(SyncResponse(entries: [old]), sent: SyncRequest())
+            XCTAssertTrue(store.csv().contains("\"359999999\"\r\n"))
+        }
+    }
     func testFailedWriteDoesNotPublishTimer() async throws {
         try await MainActor.run {
             let initial = try makeStore()

@@ -91,9 +91,11 @@ public extension Date {
     init(milliseconds: Double) { self.init(timeIntervalSince1970: milliseconds / 1000) }
 }
 
+/// Whole seconds to show or export, clamped (99999:59:59 at most) so a broken or absurd entry can't crash the app.
+public func wholeSeconds(_ seconds: TimeInterval) -> Int { Int(min(max(0, seconds), 359_999_999)) }
+
 public func durationText(_ seconds: TimeInterval) -> String {
-    // Clamped so a broken or absurd entry still shows (99999:59:59) rather than crashing the app.
-    let s = Int(min(max(0, seconds), 359_999_999))
+    let s = wholeSeconds(seconds)
     return String(format: "%02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
 }
 

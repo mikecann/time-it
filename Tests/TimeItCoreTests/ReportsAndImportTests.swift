@@ -102,6 +102,20 @@ final class ReportsAndImportTests: XCTestCase {
             XCTAssertEqual(store.state, before)
         }
     }
+    // The server counts JavaScript string length and its trim() also takes
+    // U+FEFF, so these passed here and then held up every sync.
+    func testImportChecksNamesAndIdsTheServersWay() throws {
+        let emoji = String(repeating: "😀", count: 50)
+        var archive = archive(); archive.categories[0].name = "\u{FEFF}"
+        XCTAssertThrowsError(try archive.validate())
+        archive = self.archive(); archive.categories[0].clientId = "clockify:" + emoji; archive.entries[0].categoryId = "clockify:" + emoji
+        XCTAssertThrowsError(try archive.validate())
+        archive = self.archive(); archive.entries[0].clientId = "clockify:" + emoji
+        XCTAssertThrowsError(try archive.validate())
+        archive = self.archive(); archive.categories[0].name = String(repeating: "😀", count: 51)
+        XCTAssertThrowsError(try archive.validate())
+        XCTAssertNoThrow(try self.archive().validate())
+    }
     func testFailedImportWriteLeavesActiveAndHistoryUntouched() async throws {
         try await MainActor.run {
             let initial = try store(); try initial.start()
