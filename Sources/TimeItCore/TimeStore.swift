@@ -61,7 +61,9 @@ public enum StoreError: LocalizedError {
     }
     public func stop(at date: Date = Date()) throws {
         guard let active = activeEntry else { throw StoreError.noTimer }
-        try updateEntry(id: active.id, categoryId: active.categoryId, note: active.note, start: Date(milliseconds: active.startedAt), end: max(date, Date(milliseconds: active.startedAt)))
+        // Stop must always work, so a start saved before the date checks is brought into the server's range rather than refused.
+        let start = Date(milliseconds: min(max(active.startedAt, 0), Self.lastMillisecond))
+        try updateEntry(id: active.id, categoryId: active.categoryId, note: active.note, start: start, end: min(max(date, start), Date(milliseconds: Self.lastMillisecond)))
     }
     public func updateEntry(id: String, categoryId: String, note: String, start: Date, end: Date?) throws {
         guard categories.contains(where: { $0.id == categoryId }) || categoryId == state.entries.first(where: { $0.id == id })?.categoryId else { throw StoreError.invalidCategory }

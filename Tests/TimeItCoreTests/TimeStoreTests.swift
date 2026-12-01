@@ -214,4 +214,16 @@ final class TimeStoreTests: XCTestCase {
         XCTAssertThrowsError(try SyncClient(baseURL: "https://a.convex.site/path", token: "key"))
         XCTAssertNoThrow(try SyncClient(baseURL: "https://a.convex.site", token: "key"))
     }
+
+    func testATimerWithABrokenOldStartCanStillBeStopped() async throws {
+        try await MainActor.run {
+            let store = try makeStore()
+            // A running timer whose start was saved before the date checks existed.
+            let old = TimeEntry(categoryId: "convex", startedAt: -6.1e13, deviceId: "old")
+            try store.apply(SyncResponse(entries: [old]), sent: SyncRequest())
+            XCTAssertNotNil(store.activeEntry)
+            XCTAssertNoThrow(try store.stop(), "a running timer with a pre-1970 start couldn't be stopped")
+            XCTAssertNil(store.activeEntry)
+        }
+    }
 }
