@@ -53,7 +53,7 @@ public enum StoreError: LocalizedError {
         guard activeEntry == nil else { throw StoreError.alreadyRunning }
         guard categories.contains(where: { $0.id == categoryId }) else { throw StoreError.invalidCategory }
         try commit { state in
-            let entry = TimeEntry(categoryId: categoryId, note: String(note.prefix(2000)), startedAt: date.milliseconds, deviceId: state.deviceId, updatedAt: date.milliseconds)
+            let entry = TimeEntry(categoryId: categoryId, note: note.prefix(utf16: 2000), startedAt: date.milliseconds, deviceId: state.deviceId, updatedAt: date.milliseconds)
             state.entries.append(entry); state.pendingEntries.insert(entry.id)
         }
     }
@@ -66,7 +66,9 @@ public enum StoreError: LocalizedError {
         guard end == nil || end! >= start else { throw StoreError.invalidRange }
         try commit { state in
             guard let index = state.entries.firstIndex(where: { $0.id == id && !$0.deleted }) else { throw StoreError.missingEntry }
-            state.entries[index].categoryId = categoryId; state.entries[index].note = String(note.prefix(2000))
+            // An edit from a copy taken while it ran must not start a stopped timer again.
+            guard end != nil || state.entries[index].endedAt == nil else { throw StoreError.noTimer }
+            state.entries[index].categoryId = categoryId; state.entries[index].note = note.prefix(utf16: 2000)
             state.entries[index].startedAt = start.milliseconds; state.entries[index].endedAt = end?.milliseconds
             state.entries[index].revision += 1; state.entries[index].deviceId = state.deviceId; state.entries[index].updatedAt = Date().milliseconds
             state.pendingEntries.insert(id)
@@ -76,7 +78,7 @@ public enum StoreError: LocalizedError {
         guard end >= start else { throw StoreError.invalidRange }
         guard categories.contains(where: { $0.id == categoryId }) else { throw StoreError.invalidCategory }
         try commit { state in
-            let entry = TimeEntry(categoryId: categoryId, note: String(note.prefix(2000)), startedAt: start.milliseconds, endedAt: end.milliseconds, deviceId: state.deviceId)
+            let entry = TimeEntry(categoryId: categoryId, note: note.prefix(utf16: 2000), startedAt: start.milliseconds, endedAt: end.milliseconds, deviceId: state.deviceId)
             state.entries.append(entry); state.pendingEntries.insert(entry.id)
         }
     }
@@ -89,8 +91,9 @@ public enum StoreError: LocalizedError {
         }
     }
     public func saveCategory(id: String? = nil, name: String, color: String = "#E8AE58", archived: Bool = false) throws {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 100, !state.categories.contains(where: { $0.id != id && !$0.archived && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else { throw StoreError.invalidName }
+        // Trimmed as the server's JavaScript trim() does, which also takes U+FEFF, and counted in UTF-16 like it.
+        let trimmed = name.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
+        guard !trimmed.isEmpty, trimmed.utf16.count <= 100, !state.categories.contains(where: { $0.id != id && !$0.archived && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else { throw StoreError.invalidName }
         guard id != "convex" || (!archived && trimmed == "Convex") else { throw StoreError.invalidCategory }
         guard !archived || activeEntry?.categoryId != id else { throw StoreError.alreadyRunning }
         try commit { state in
@@ -188,5 +191,20 @@ public enum StoreError: LocalizedError {
             [entry.id, category(entry.categoryId)?.name ?? entry.categoryId, entry.note,
              formatter.string(from: Date(milliseconds: entry.startedAt)), entry.endedAt.map { formatter.string(from: Date(milliseconds: $0)) } ?? "", String(Int(entry.duration()))].map(quote).joined(separator: ",")
         }).joined(separator: "\r\n") + "\r\n"
+    }
+}
+
+extension String {
+    /// The longest run of whole characters that fits in `limit` UTF-16 code units.
+    /// The server counts JavaScript string length, where one emoji can be 11 units.
+    func prefix(utf16 limit: Int) -> String {
+        var end = startIndex, used = 0
+        while end < endIndex {
+            let next = index(after: end)
+            used += self[end..<next].utf16.count
+            if used > limit { break }
+            end = next
+        }
+        return String(self[..<end])
     }
 }

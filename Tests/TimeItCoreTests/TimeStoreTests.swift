@@ -31,6 +31,48 @@ final class TimeStoreTests: XCTestCase {
             XCTAssertEqual(store.pendingBatch().entries.first?.revision, 2)
         }
     }
+    // The edit sheet keeps the copy of the entry it opened with. If the timer
+    // was stopped while it was open (menu bar, Cmd-Shift-T, taskbar, another
+    // Mac), saving it used to start the timer again from its old start.
+    func testAnEditCannotRestartAStoppedTimer() async throws {
+        try await MainActor.run {
+            let store = try makeStore()
+            try store.start(at: Date(timeIntervalSince1970: 100))
+            let opened = try XCTUnwrap(store.activeEntry)
+            try store.stop(at: Date(timeIntervalSince1970: 160))
+            XCTAssertThrowsError(try store.updateEntry(id: opened.id, categoryId: opened.categoryId, note: "Edited", start: Date(timeIntervalSince1970: 100), end: nil))
+            XCTAssertNil(store.activeEntry)
+            XCTAssertEqual(store.entries.first?.endedAt, 160_000)
+            XCTAssertEqual(store.entries.first?.revision, 2)
+        }
+    }
+    // The server counts JavaScript string length (UTF-16 units, one family
+    // emoji is 11), so a note or name that fit in characters could still be
+    // refused, and that one record held up every upload and download.
+    func testNotesAndNamesFitTheServersUTF16Limits() async throws {
+        try await MainActor.run {
+            let store = try makeStore()
+            let family = "👨‍👩‍👧‍👦"
+            let long = String(repeating: "a", count: 1999) + family
+            try store.start(note: long, at: Date(timeIntervalSince1970: 100))
+            let active = try XCTUnwrap(store.activeEntry)
+            // Cut at a whole character, never half an emoji.
+            XCTAssertEqual(active.note, String(repeating: "a", count: 1999))
+            try store.updateEntry(id: active.id, categoryId: "convex", note: String(repeating: "😀", count: 1001), start: Date(timeIntervalSince1970: 100), end: nil)
+            XCTAssertEqual(store.activeEntry?.note, String(repeating: "😀", count: 1000))
+            try store.addManual(categoryId: "convex", note: long, start: Date(timeIntervalSince1970: 0), end: Date(timeIntervalSince1970: 60))
+            XCTAssertTrue(store.entries.allSatisfy { $0.note.utf16.count <= 2000 })
+            // Notes that already fit are kept as typed.
+            try store.addManual(categoryId: "convex", note: "Standup " + family, start: Date(timeIntervalSince1970: 0), end: Date(timeIntervalSince1970: 60))
+            XCTAssertTrue(store.entries.contains { $0.note == "Standup " + family })
+
+            XCTAssertNoThrow(try store.saveCategory(name: String(repeating: "😀", count: 50)))
+            XCTAssertThrowsError(try store.saveCategory(name: String(repeating: "😁", count: 51)))
+            // JavaScript's trim() also strips U+FEFF, so the server sees an empty name.
+            XCTAssertThrowsError(try store.saveCategory(name: "\u{FEFF}"))
+            XCTAssertTrue(store.state.categories.allSatisfy { $0.name.utf16.count <= 100 && !$0.name.isEmpty })
+        }
+    }
     func testFailedWriteDoesNotPublishTimer() async throws {
         try await MainActor.run {
             let initial = try makeStore()

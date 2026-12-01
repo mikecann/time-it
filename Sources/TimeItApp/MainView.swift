@@ -234,7 +234,11 @@ private struct EntryEditor: View {
                 Button("Save") {
                     guard let store = model.store else { return }
                     do {
-                        if let entry { try store.updateEntry(id: entry.id, categoryId: category, note: note, start: start, end: entry.endedAt == nil ? nil : end) }
+                        if let entry {
+                            // Opened while running: keep a stop made since (menu bar, taskbar, another Mac) rather than restart it.
+                            let stopped = store.state.entries.first { $0.id == entry.id }?.endedAt.map { Date(milliseconds: $0) }
+                            try store.updateEntry(id: entry.id, categoryId: category, note: note, start: start, end: entry.endedAt == nil ? stopped : end)
+                        }
                         else { try store.addManual(categoryId: category, note: note, start: start, end: end) }
                         model.sync(); dismiss()
                     } catch { self.error = error.localizedDescription }

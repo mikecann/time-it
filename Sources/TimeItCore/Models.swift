@@ -92,12 +92,21 @@ public extension Date {
 }
 
 public func durationText(_ seconds: TimeInterval) -> String {
-    let s = Int(max(0, seconds))
+    // Clamped so a broken or absurd entry still shows (99999:59:59) rather than crashing the app.
+    let s = Int(min(max(0, seconds), 359_999_999))
     return String(format: "%02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
 }
 
+/// The longest duration a field accepts: 10,000 hours. A pasted ID or timestamp is refused rather than saved.
+let longestDuration: TimeInterval = 10_000 * 3600
+
 /// Reads a typed duration the way Clockify does: "3:00", "2:30:15", "1.5" (hours), "1h 30m", "45m" or "90s".
 public func parseDuration(_ text: String) -> TimeInterval? {
+    guard let seconds = readDuration(text), seconds <= longestDuration else { return nil }
+    return seconds
+}
+
+private func readDuration(_ text: String) -> TimeInterval? {
     let value = text.trimmingCharacters(in: .whitespaces).lowercased()
     if value.isEmpty { return nil }
     if value.contains(":") {
@@ -105,7 +114,8 @@ public func parseDuration(_ text: String) -> TimeInterval? {
         guard (2...3).contains(parts.count), parts.allSatisfy({ $0 != nil && $0! >= 0 }) else { return nil }
         let numbers = parts.map { $0! }
         guard numbers.dropFirst().allSatisfy({ $0 < 60 }) else { return nil }
-        return TimeInterval(numbers[0] * 3600 + numbers[1] * 60 + (numbers.count == 3 ? numbers[2] : 0))
+        // In Double, so a huge hour count can't overflow Int.
+        return TimeInterval(numbers[0]) * 3600 + TimeInterval(numbers[1] * 60 + (numbers.count == 3 ? numbers[2] : 0))
     }
     if let hours = Double(value) { return hours >= 0 ? hours * 3600 : nil }
     let units: [Character: Double] = ["h": 3600, "m": 60, "s": 1]
