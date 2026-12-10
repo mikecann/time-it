@@ -18,7 +18,7 @@ The daily average cards use the previous 30 complete local days, regardless of t
 
 Overlapping sessions keep their original times and count towards the total. Reports show how much overlap there is so you can review it in History if needed.
 
-Time is saved on your Mac before anything goes over the network. You can start and stop offline, quit the app with a timer running, and pick up where you left off. Sleep counts as elapsed time, so stop the timer when you're finished. When your connection comes back, pending changes upload automatically. History downloads on launch, reconnection, or when you press Sync now; an idle app does not keep downloading the whole history.
+Time is saved on your Mac before anything goes over the network. You can start and stop offline, quit the app with a timer running, and pick up where you left off. Sleep counts as elapsed time, so stop the timer when you're finished. When your connection comes back, pending changes upload automatically. History downloads on launch, reconnection, when you bring the app to the front, or when you press Sync now; an idle app does not keep downloading the whole history.
 
 ## Get it
 
@@ -65,6 +65,10 @@ For unattended local setup, `scripts/connect-sync.py` reads the key from stdin a
 Only the authenticated HTTP endpoint can reach the internal database functions. Stable IDs make upload retries safe, and revision acknowledgements keep an edit made during sync from getting lost. Archived categories keep their old history. Deleted entries keep a tombstone so an old offline copy doesn't bring them back.
 
 This first version is a personal, single-owner app. The key gives access to the whole personal workspace. If you use two Macs offline, they can each run a timer; they don't coordinate while disconnected. Conflicting edits choose the higher revision, then device ID to break a tie.
+
+## Daily auto-fill
+
+I don't run the timer any more. Each morning a scheduled agent rebuilds yesterday's work block from my Mac activity history, Earshot conversations, my agent threads and my work calendar, and writes it as one Convex entry with the ID `auto-<day>`. It skips any day I logged myself and never overwrites an entry, so editing or deleting it in the app is final. The rules it follows are in [docs/autofill-task.md](docs/autofill-task.md); `scripts/autofill.mjs` does the writing and `scripts/autofill-earshot.mjs` condenses Earshot. Those sources are my own setup, so a fork would swap them for its own.
 
 ## Importing Clockify
 

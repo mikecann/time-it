@@ -1,0 +1,54 @@
+# Daily auto-fill
+
+A scheduled run reads this and does it. Mike asked for it on 10 Dec 2026: instead of starting and stopping the timer, an agent fills in yesterday's work block each morning from his Mac activity, Earshot and his agent threads.
+
+The result is one entry per working day in the Convex category, from when work started to when it finished, the same way Mike logged it by hand. Don't subtract lunch, side projects or breaks inside the day: his own blocks never did. A team lunch, all-hands, office chat or a team dinner with colleagues counts as work.
+
+## 1. Which day, which time zone
+
+- The day is yesterday in Mike's local time. Get the zone from `readlink /etc/localtime` (the Mac follows him when he travels). That's today's zone: if he flew that day, or you're doing an older day, use the zone he spent that day's working hours in (Perth is `Australia/Perth`; the Mac history shows when the clock changed).
+- If the schedule message names a day, do that day instead. If it says dry run, pass `--dry-run` and write nothing.
+- A day runs until 04:00 the next morning, so a dinner or late session that ends at 00:30 belongs to it. Write times past midnight as `24:30`, `25:10` and so on.
+
+## 2. Check before gathering anything
+
+    node scripts/autofill.mjs entries --day <YYYY-MM-DD> --tz <zone>
+
+If `autoEntry` is already there, or `otherEntries` has anything that started that day (Mike logged it himself, or a timer is still running), stop: write nothing and end quietly. A running timer that started that day means he is still logging by hand.
+
+## 3. Gather the sources
+
+1. **Mac activity:** `find_computer_history` (agent-archive MCP) with `resolution: "10min"`, `since` 04:00 on the day and `until` 04:00 the next day, both with the zone's offset, `limit: 25`, following the cursor to the end. A 10-minute summary only exists when the Mac was in use, so a gap means he was away from it. The listing prints times in UTC and the Mac's current zone, which may not be the day's zone: convert. Read the descriptions, then open the full summaries (`read_computer_history_summary`) for the first and last work windows to pin the minute.
+2. **Earshot** (conversations away from the Mac):
+
+       node scripts/autofill-earshot.mjs --day <YYYY-MM-DD> --tz <zone>
+
+   Colleagues in a block mean work. Speaker names can be wrong (a Zoom call once came out as a family member), so judge by what's said as well as who. Family, his kids, or blocks of unnamed voices where Mike doesn't speak (a café, a bus, a TV) aren't work and aren't activity.
+3. **Typed messages:** `list_user_messages` (agent-archive) for the same window, only to fill a gap where the other two are silent.
+4. **Work calendar:** `gcalwork__list_events` for the day. A meeting only counts if Earshot or the Mac shows he was there. The calendar's times may come back in the Mac's current zone: convert. Ignore declined, tentative and all-day events (including the daily working-location events like "Home" or "Office"), except out-of-office or leave, which means it's not a work day unless there's heavy work anyway.
+
+If the Mac history has nothing after about 20:00 and Earshot is empty for the evening, check that both have caught up (a summary or clip from this morning exists). If a source looks stale, say so and write nothing; a later run can do the day, but an entry is never overwritten once written.
+
+## 4. Decide the block
+
+**Does the day count?** Yes if there are at least 1.5 hours of work signals: Convex Slack, PRs, docs, evals, Convex videos, meetings and calls with colleagues, colleagues on Earshot, events at the Convex office, and agent threads working on Convex repos (convex-helpers, state machines, Convex Auth, components, Chef and so on), even inside Threadbear. On a Saturday or Sunday (local), the bar is 2 hours. A travel day with only scattered Slack checks doesn't count. Mike's own projects (Threadbear, Poddle, Stash It, Walkies, Earshot, Tandem, Picamie and the like) and personal life don't count towards the threshold, but they do sit inside the block once the day counts.
+
+**Start:** the first work signal, walked back through continuous Mac activity before it (no gap over 30 minutes), at most 60 minutes back. Conversations with family or background voices don't extend the walk back. An isolated early check of messages, followed by a gap, is not the start. Use the earliest time inside the first window (a 10-minute window `08:50 to 09:00` that clearly starts his day means about 08:50; Earshot gives exact minutes).
+
+**End:** the last work signal, carried through a colleague social event that follows straight on (drinks, team dinner). Ignore a lone work ping of under 15 minutes after a gap of 2 hours or more, such as a late Slack check from the sofa. Personal or own-project activity after the last work signal doesn't extend the block. If only the 10-minute window is known, use its later edge.
+
+Round both ends to the minute. Expect most days to be 7 to 13 hours. If the block comes out over 15 hours or under 2, look again before writing.
+
+## 5. Write it
+
+    node scripts/autofill.mjs write --day <YYYY-MM-DD> --tz <zone> --start HH:MM --end HH:MM --note "<summary>"
+
+- The note is one line of 60 to 140 characters on what the day was, in plain words, for example `Office day: all-hands, state machines slides, SF shoot prep, team dinner`. No names of people outside Convex, nothing personal.
+- The script refuses to overwrite anything, to write over time Mike logged, or to write a block under 30 minutes or over 18 hours. If it refuses, don't work round it: report why.
+- The entry's id is `auto-<day>`. Mike can edit or delete it in Time It; his change wins and the script never touches that day again.
+
+## 6. Finish
+
+End the turn with `needs: "nothing"` and a one-line byline like `Wed 9 Dec: 08:45 to 21:03, 12.3h`. In the reply, give the block, the hours, the note, and one line each on how the start and end were decided. Ask Mike (`needs: "you"`) only when something needs him: a refusal, a stale source, or a day you couldn't call either way (say what you'd write and let him choose).
+
+Don't change this repo, commit, or message anyone. If this doc got something wrong, say what in the reply.

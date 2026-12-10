@@ -22,6 +22,7 @@ import TimeItCore
     private var lastAttempt = Date.distantPast
     private var needsDownload = true
     private var syncTask: Task<Void, Never>?
+    private var activation: NSObjectProtocol?
 
     private init() {
         do {
@@ -40,6 +41,10 @@ import TimeItCore
             }
         }
         monitor.start(queue: DispatchQueue(label: "time-it.network"))
+        // Entries can arrive from elsewhere (the daily auto-fill), so opening the app fetches history again.
+        activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.sync(force: true) }
+        }
     }
     var active: TimeEntry? { store?.activeEntry }
     var categories: [TimeItCore.Category] { store?.categories ?? [] }
