@@ -216,6 +216,8 @@ private struct EntryEditor: View {
     @State private var note = ""
     @State private var start = Date().addingTimeInterval(-3600)
     @State private var end = Date()
+    @State private var duration = ""
+    @FocusState private var durationFocused: Bool
     @State private var error: String?
     @State private var confirmDelete = false
     var body: some View {
@@ -226,13 +228,23 @@ private struct EntryEditor: View {
             }
             TextField("What were you working on?", text: $note).textFieldStyle(.roundedBorder)
             DatePicker("Start", selection: $start)
-            if entry == nil || entry?.endedAt != nil { DatePicker("End", selection: $end) }
+            if entry == nil || entry?.endedAt != nil {
+                DatePicker("End", selection: $end)
+                HStack {
+                    Text("Duration")
+                    TextField("10, 7.5 or 1h 30m", text: $duration)
+                        .textFieldStyle(.roundedBorder).monospacedDigit().frame(width: 140)
+                        .focused($durationFocused)
+                        .help("Type how long it was, e.g. 10, 7.5 or 1h 30m. The end moves to match.")
+                        .onSubmit { applyDuration() }
+                }
+            }
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
                 if entry != nil { Button("Delete", role: .destructive) { confirmDelete = true } }
                 Spacer(); Button("Cancel") { dismiss() }
                 Button("Save") {
-                    guard let store = model.store else { return }
+                    guard let store = model.store, applyDuration() else { return }
                     do {
                         if let entry {
                             // Opened while running: keep a stop made since (menu bar, taskbar, another Mac) rather than restart it.
@@ -245,10 +257,32 @@ private struct EntryEditor: View {
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }.padding(28).frame(width: 490)
-        .onAppear { if let entry { category = entry.categoryId; note = entry.note; start = Date(milliseconds: entry.startedAt); end = Date(milliseconds: entry.endedAt ?? Date().milliseconds) } }
+        .onAppear {
+            if let entry { category = entry.categoryId; note = entry.note; start = Date(milliseconds: entry.startedAt); end = Date(milliseconds: entry.endedAt ?? Date().milliseconds) }
+            showDuration()
+        }
+        .onChange(of: start) { _, _ in if !durationFocused { showDuration() } }
+        .onChange(of: end) { _, _ in if !durationFocused { showDuration() } }
+        .onChange(of: durationFocused) { _, focused in if !focused { applyDuration() } }
         .confirmationDialog("Delete this time entry?", isPresented: $confirmDelete) {
             Button("Delete entry", role: .destructive) { if let entry { model.perform { try model.store?.deleteEntry(id: entry.id) }; if model.error == nil { dismiss() } } }
         }
+    }
+}
+
+private extension EntryEditor {
+    func showDuration() { duration = durationText(end.timeIntervalSince(start)) }
+    /// Keeps the start and moves the end to match the typed duration. False when the text isn't a duration.
+    @discardableResult func applyDuration() -> Bool {
+        guard entry == nil || entry?.endedAt != nil, duration != durationText(end.timeIntervalSince(start)) else { error = nil; return true }
+        guard let seconds = parseDuration(duration) else {
+            error = "Type a duration like 10, 7.5 or 1h 30m."
+            return false
+        }
+        error = nil
+        end = start.addingTimeInterval(seconds)
+        showDuration()
+        return true
     }
 }
 
