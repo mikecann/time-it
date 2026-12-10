@@ -14,7 +14,7 @@ The result is one entry per working day in the Convex category, from when work s
 
     node scripts/autofill.mjs entries --day <YYYY-MM-DD> --tz <zone>
 
-If `autoEntry` is already there, or `otherEntries` has anything that started that day (Mike logged it himself, or a timer is still running), stop: write nothing and end quietly. A running timer that started that day means he is still logging by hand.
+This reads production and the Time It data on this Mac, so time Mike logged offline counts. If `autoEntry` is already there, or `otherEntries` has anything that started between 04:00 that day and 04:00 the next (Mike logged it himself, or a timer is still running), stop: write nothing and end quietly. A running timer that started that day means he is still logging by hand.
 
 ## 3. Gather the sources
 
@@ -23,11 +23,12 @@ If `autoEntry` is already there, or `otherEntries` has anything that started tha
 
        node scripts/autofill-earshot.mjs --day <YYYY-MM-DD> --tz <zone>
 
+   It covers 04:00 to 04:00 the next morning and lists when each person last spoke in a block, so you can tell when colleagues left. If it ends with `INCOMPLETE` (exit 1), Earshot is a stale source: see below.
    Colleagues in a block mean work. Speaker names can be wrong (a Zoom call once came out as a family member), so judge by what's said as well as who. Family, his kids, or blocks of unnamed voices where Mike doesn't speak (a café, a bus, a TV) aren't work and aren't activity.
 3. **Typed messages:** `list_user_messages` (agent-archive) for the same window, only to fill a gap where the other two are silent.
 4. **Work calendar:** `gcalwork__list_events` for the day. A meeting only counts if Earshot or the Mac shows he was there. The calendar's times may come back in the Mac's current zone: convert. Ignore declined, tentative and all-day events (including the daily working-location events like "Home" or "Office"), except out-of-office or leave, which means it's not a work day unless there's heavy work anyway.
 
-If the Mac history has nothing after about 20:00 and Earshot is empty for the evening, check that both have caught up (a summary or clip from this morning exists). If a source looks stale, say so and write nothing; a later run can do the day, but an entry is never overwritten once written.
+If the Mac history has nothing after about 20:00 and Earshot is empty for the evening, check that both have caught up (a summary or clip from this morning exists). If a source looks stale or failed, write nothing (an entry is never overwritten once written). Instead book a retry for that day with `schedule_message`: `when: "3h"`, `new_thread: true`, `folder` this repo, `pool: "claude"`, `model: "opus"`, `effort: "high"`, and text that names the day and zone and says to follow this doc. Book at most one retry per day: if the message you got is already a retry, ask Mike instead.
 
 ## 4. Decide the block
 

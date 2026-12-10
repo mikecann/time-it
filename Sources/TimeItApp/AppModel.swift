@@ -23,6 +23,7 @@ import TimeItCore
     private var needsDownload = true
     private var syncTask: Task<Void, Never>?
     private var activation: NSObjectProtocol?
+    private var syncAgain = false
 
     private init() {
         do {
@@ -99,7 +100,9 @@ import TimeItCore
     func sync(force: Bool = false) {
         if force { needsDownload = true }
         lastAttempt = Date()
-        guard !syncing, online, let store, pending > 0 || needsDownload else { return }
+        // A change made mid-sync (say, Stop during a download) goes up as soon as the current sync ends.
+        if syncing { syncAgain = true; return }
+        guard online, let store, pending > 0 || needsDownload else { return }
         guard let key = Keychain.read(), let client = try? SyncClient(baseURL: endpoint, token: key) else { syncStatus = "Saved on this Mac · Sync not connected"; return }
         let download = needsDownload
         needsDownload = false
@@ -114,6 +117,7 @@ import TimeItCore
                 if case SyncError.unauthorized = error { self.error = error.localizedDescription }
             }
             syncing = false
+            if syncAgain { syncAgain = false; sync() }
         }
     }
     func total(_ component: Calendar.Component, category: String? = nil) -> TimeInterval {
