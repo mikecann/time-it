@@ -2,7 +2,7 @@
 
 A scheduled run reads this and does it. Mike asked for it on 10 Dec 2026: instead of starting and stopping the timer, an agent fills in yesterday's work block each morning from his Mac activity, Earshot and his agent threads.
 
-The result is one entry per working day in the Convex category, from when work started to when it finished, the same way Mike logged it by hand. Don't subtract lunch, side projects or breaks inside the day: his own blocks never did. A team lunch, all-hands, office chat or a team dinner with colleagues counts as work.
+The result is one entry per working day in the Convex category, from when work started to when it finished, the same way Mike logged it by hand. Don't subtract lunch, side projects or breaks inside the day: his own blocks never did. A team lunch, all-hands, office chat or a team dinner with colleagues counts as work. A party doesn't (a holiday party, an offsite party, a night out), even with colleagues.
 
 ## 1. Which day, which time zone
 
@@ -36,7 +36,7 @@ If the Mac history has nothing after about 20:00 and Earshot is empty for the ev
 
 **Start:** the first work signal, walked back through continuous Mac activity before it (no gap over 30 minutes), at most 60 minutes back. Conversations with family or background voices don't extend the walk back. An isolated early check of messages, followed by a gap, is not the start. Use the earliest time inside the first window (a 10-minute window `08:50 to 09:00` that clearly starts his day means about 08:50; Earshot gives exact minutes).
 
-**End:** the last work signal, carried through a colleague social event that follows straight on (drinks, team dinner). Ignore a lone work ping of under 15 minutes after a gap of 2 hours or more, such as a late Slack check from the sofa. Personal or own-project activity after the last work signal doesn't extend the block. If only the 10-minute window is known, use its later edge.
+**End:** the last work signal, carried through a team dinner or after-work drinks with colleagues that follow straight on. Mike decided a party doesn't count (on 11 Dec the Convex holiday party ran 17:30 to 00:31 and the day was cut to 17:06), so end the block where the party starts. If you can't tell a dinner from a party, stop at the end of the working day. Ignore a lone work ping of under 15 minutes after a gap of 2 hours or more, such as a late Slack check from the sofa. Personal or own-project activity after the last work signal doesn't extend the block. If only the 10-minute window is known, use its later edge.
 
 Round both ends to the minute. Expect most days to be 7 to 13 hours. If the block comes out over 15 hours or under 2, look again before writing.
 

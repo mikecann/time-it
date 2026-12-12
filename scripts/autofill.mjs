@@ -61,7 +61,7 @@ function localEntries() {
   catch (error) { if (error.code === "ENOENT") return []; throw new Error(`Couldn't read Time It's local data, so nothing was checked: ${error.message}`); }
 }
 
-// Production plus anything only on this Mac. The local copy wins for an id it has, since it may hold unsynced edits.
+// Production plus anything only on this Mac. The local copy may hold unsynced edits, so it wins unless production has a newer revision.
 function allEntries() {
   const entries = [];
   let cursor = null;
@@ -71,7 +71,12 @@ function allEntries() {
     cursor = page.isDone ? null : page.continueCursor;
   } while (cursor);
   const byId = new Map(entries.map(e => [e.clientId, e]));
-  for (const e of localEntries()) byId.set(e.clientId, e);
+  // Same rule as the app's TimeStore.wins: higher revision, then higher deviceId on a tie.
+  const wins = (a, b) => a.revision > b.revision || (a.revision === b.revision && a.deviceId >= b.deviceId);
+  for (const e of localEntries()) {
+    const remote = byId.get(e.clientId);
+    if (!remote || wins(e, remote)) byId.set(e.clientId, e);
+  }
   return [...byId.values()];
 }
 
