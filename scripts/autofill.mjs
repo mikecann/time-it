@@ -117,7 +117,8 @@ function main() {
   const endedAt = at(a.day, a.end, zone);
   const hours = (endedAt - startedAt) / HOUR;
   if (startedAt < dayStart || startedAt >= dayEnd) throw new Error("The start must fall between 04:00 on --day and 04:00 the next morning");
-  if (!(hours >= 0.5 && hours <= 18)) throw new Error(`Refusing a ${hours.toFixed(2)}h block: it must be 0.5 to 18 hours`);
+  if (endedAt <= startedAt) throw new Error("The end must be after the start");
+  if (hours > 18) throw new Error(`Refusing a ${hours.toFixed(2)}h block: the maximum is 18 hours`);
   if (endedAt > Date.now()) throw new Error("The end is in the future");
   const own = everything.find(e => e.clientId === id);
   if (own) throw new Error(`${id} already exists${own.deleted ? " and Mike deleted it" : ""} (${fmt(own.startedAt, zone)} to ${fmt(own.endedAt, zone)}${own.deviceId !== DEVICE ? ", edited by Mike" : ""}). Auto entries are never overwritten.`);
