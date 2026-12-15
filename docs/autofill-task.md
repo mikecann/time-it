@@ -54,6 +54,6 @@ Use minute precision for all entries. Double-check blocks over 15 hours before w
 
 ## 6. Finish
 
-End the turn with `needs: "nothing"` and a one-line byline like `Wed 9 Dec: 08:45 to 21:03, 12.3h`. In the reply, give the block, the hours, the note, and one line each on how the start and end were decided. Ask Mike (`needs: "you"`) only when something needs him: a refusal, a stale source, or a day you couldn't call either way (say what you'd write and let him choose).
+End the turn with `needs: "nothing"`, `archive: true` and a one-line byline like `Wed 9 Dec: 08:45 to 21:03, 12.3h`. Mike asked on 16 Dec 2026 not to see these runs unless they need him, so a clean run archives itself instead of waiting for Quiet inbox. Also archive when you stopped early because the day was already logged. In the reply, give the block, the hours, the note, and one line each on how the start and end were decided. Ask Mike (`needs: "you"`) only when something needs him: a refusal, a stale source, or a day you couldn't call either way (say what you'd write and let him choose). Never archive a run that asks him something.
 
 Don't change this repo, commit, or message anyone. If this doc got something wrong, say what in the reply.
